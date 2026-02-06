@@ -22,6 +22,7 @@ class RedditScraper:
             "User-Agent": config.user_agent
         })
         self.state = self._load_state()
+        self.subreddit_scores = database.get_subreddit_scores()
 
     def _load_state(self) -> dict:
         """Load rotation state (which subreddit/period we're on)."""
@@ -53,14 +54,42 @@ class RedditScraper:
                 self.state["period_idx"] = 0
         self._save_state()
 
+    def _get_weighted_subreddit_order(self) -> list[str]:
+        """Order subreddits by performance score (higher = tried first).
+
+        Subreddits with no data yet get a neutral score of 1.0.
+        Adds slight randomization so low-scoring subs still get sampled.
+        """
+        subs = list(self.config.subreddits)
+
+        if not self.subreddit_scores:
+            random.shuffle(subs)
+            return subs
+
+        # Weight by score with some randomness
+        scored = [(s, self.subreddit_scores.get(s, 1.0)) for s in subs]
+        # Add jitter so it's not purely deterministic
+        scored = [(s, score * random.uniform(0.7, 1.3)) for s, score in scored]
+        scored.sort(key=lambda x: -x[1])
+
+        if self.subreddit_scores:
+            top3 = [(s, f"{self.subreddit_scores.get(s, 1.0):.1f}x") for s, _ in scored[:3]]
+            logger.info(f"Top subreddits by performance: {top3}")
+
+        return [s for s, _ in scored]
+
     def get_video_posts(self) -> Iterator[PostRecord]:
-        """Fetch videos from multiple subreddits with rotating time periods."""
+        """Fetch videos from multiple subreddits, biased by performance."""
         total_found = 0
         attempts = 0
         max_attempts = len(self.config.subreddits) * len(TIME_PERIODS)
 
+        # Use performance-weighted ordering when we have data
+        weighted_subs = self._get_weighted_subreddit_order()
+        sub_idx = 0
+
         while total_found < self.config.max_clips_per_run and attempts < max_attempts:
-            subreddit = self.config.subreddits[self.state["subreddit_idx"]]
+            subreddit = weighted_subs[sub_idx % len(weighted_subs)]
             period = TIME_PERIODS[self.state["period_idx"]]
 
             logger.info(f"Scraping r/{subreddit} top/{period}...")
@@ -71,7 +100,10 @@ class RedditScraper:
                 if total_found >= self.config.max_clips_per_run:
                     break
 
-            self._rotate()
+            sub_idx += 1
+            if sub_idx % len(weighted_subs) == 0:
+                self.state["period_idx"] = (self.state["period_idx"] + 1) % len(TIME_PERIODS)
+            self._save_state()
             attempts += 1
 
             if total_found < self.config.max_clips_per_run:

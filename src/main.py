@@ -106,6 +106,15 @@ def status():
         for sub, count in stats["by_subreddit"].items():
             print(f"  r/{sub}: {count}")
 
+    # Show subreddit performance scores if available
+    scores = db.get_subreddit_scores()
+    if scores:
+        print()
+        print("Subreddit performance (from YouTube analytics):")
+        for sub, score in sorted(scores.items(), key=lambda x: -x[1]):
+            bar = "+" * int(score * 5)
+            print(f"  r/{sub}: {score:.1f}x {bar}")
+
 
 def postprocess():
     """Post-process approved clips: burn captions, add music."""
@@ -136,9 +145,31 @@ def postprocess():
     logger.info(f"Post-processing complete: {stats['processed']}/{stats['total']} succeeded, {stats['failed']} failed")
 
 
+def analytics():
+    """Collect YouTube analytics and update subreddit scores."""
+    logger.info("Starting analytics collection...")
+
+    from .analytics import run_analytics
+    result = run_analytics(config)
+
+    if result is None:
+        logger.error("Analytics collection failed")
+    else:
+        logger.info(f"Analytics: {result['collected']} videos checked, {result['total_views']} total views")
+
+
 def pipeline():
     """Run full ingest + process pipeline."""
     logger.info("=== Running pipeline: ingest + process ===")
+
+    # Collect analytics first to update subreddit scores before scraping
+    logger.info("--- Updating analytics ---")
+    try:
+        from .analytics import run_analytics
+        run_analytics(config)
+    except Exception as e:
+        logger.warning(f"Analytics collection skipped: {e}")
+
     ingest()
     process()
     logger.info("=== Pipeline complete. Clips ready for review in Discord. ===")
@@ -183,11 +214,13 @@ def main():
             pipeline()
         elif command == "upload":
             upload()
+        elif command == "analytics":
+            analytics()
         elif command == "bot":
             bot()
         else:
             print(f"Unknown command: {command}")
-            print("Available: ingest, process, postprocess, pipeline, upload, bot, status")
+            print("Available: ingest, process, postprocess, pipeline, upload, analytics, bot, status")
             sys.exit(1)
     else:
         ingest()

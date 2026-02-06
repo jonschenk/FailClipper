@@ -121,6 +121,33 @@ class Database:
                 )
             """)
 
+            # Analytics table for YouTube performance tracking
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS analytics (
+                    clip_id TEXT PRIMARY KEY,
+                    youtube_video_id TEXT NOT NULL,
+                    subreddit TEXT NOT NULL,
+                    views INTEGER DEFAULT 0,
+                    likes INTEGER DEFAULT 0,
+                    comments INTEGER DEFAULT 0,
+                    last_checked_at TEXT,
+                    uploaded_at TEXT,
+                    FOREIGN KEY (clip_id) REFERENCES clips(id)
+                )
+            """)
+
+            # Subreddit performance scores (aggregated)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS subreddit_scores (
+                    subreddit TEXT PRIMARY KEY,
+                    total_views INTEGER DEFAULT 0,
+                    total_uploads INTEGER DEFAULT 0,
+                    avg_views REAL DEFAULT 0,
+                    score REAL DEFAULT 1.0,
+                    updated_at TEXT
+                )
+            """)
+
             # Indexes
             conn.execute("""
                 CREATE INDEX IF NOT EXISTS idx_clips_status
@@ -478,6 +505,94 @@ class Database:
     # -------------------------------------------------------------------------
     # Stats
     # -------------------------------------------------------------------------
+
+    # -------------------------------------------------------------------------
+    # Analytics operations
+    # -------------------------------------------------------------------------
+
+    def get_uploaded_clips_for_analytics(self, min_age_hours: int = 48) -> list[ClipRecord]:
+        """Get uploaded clips that are old enough for meaningful analytics."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.execute("""
+                SELECT * FROM clips
+                WHERE status = ? AND youtube_video_id IS NOT NULL
+                AND uploaded_at IS NOT NULL
+                AND datetime(uploaded_at) <= datetime('now', ?)
+            """, (
+                ClipStatus.UPLOADED.value,
+                f'-{min_age_hours} hours'
+            ))
+            return [self._row_to_clip(row) for row in cursor.fetchall()]
+
+    def upsert_analytics(self, clip_id: str, youtube_video_id: str,
+                         subreddit: str, views: int, likes: int,
+                         comments: int, uploaded_at: str) -> None:
+        """Insert or update analytics for a clip."""
+        now = datetime.utcnow().isoformat()
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                INSERT INTO analytics (clip_id, youtube_video_id, subreddit,
+                                       views, likes, comments, last_checked_at, uploaded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(clip_id) DO UPDATE SET
+                    views = excluded.views,
+                    likes = excluded.likes,
+                    comments = excluded.comments,
+                    last_checked_at = excluded.last_checked_at
+            """, (clip_id, youtube_video_id, subreddit, views, likes,
+                  comments, now, uploaded_at))
+            conn.commit()
+
+    def update_subreddit_scores(self) -> None:
+        """Recalculate subreddit performance scores from analytics data."""
+        now = datetime.utcnow().isoformat()
+        with sqlite3.connect(self.db_path) as conn:
+            # Get aggregated stats per subreddit
+            rows = conn.execute("""
+                SELECT subreddit,
+                       SUM(views) as total_views,
+                       COUNT(*) as total_uploads,
+                       AVG(views) as avg_views
+                FROM analytics
+                GROUP BY subreddit
+            """).fetchall()
+
+            if not rows:
+                return
+
+            # Find the overall average for normalization
+            overall_avg = conn.execute(
+                "SELECT AVG(views) FROM analytics"
+            ).fetchone()[0] or 1
+
+            for sub, total_views, total_uploads, avg_views in rows:
+                # Score = subreddit avg / overall avg
+                # >1.0 means above average, <1.0 means below
+                # Minimum 0.3 so low-performing subs still get some clips
+                score = max(0.3, (avg_views or 0) / overall_avg)
+
+                conn.execute("""
+                    INSERT INTO subreddit_scores
+                        (subreddit, total_views, total_uploads, avg_views, score, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(subreddit) DO UPDATE SET
+                        total_views = excluded.total_views,
+                        total_uploads = excluded.total_uploads,
+                        avg_views = excluded.avg_views,
+                        score = excluded.score,
+                        updated_at = excluded.updated_at
+                """, (sub, total_views, total_uploads, avg_views, score, now))
+
+            conn.commit()
+
+    def get_subreddit_scores(self) -> dict[str, float]:
+        """Get subreddit performance scores. Returns {subreddit: score}."""
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT subreddit, score FROM subreddit_scores"
+            ).fetchall()
+            return dict(rows)
 
     def get_stats(self) -> dict:
         """Get statistics about clips in the database."""

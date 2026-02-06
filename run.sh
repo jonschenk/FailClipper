@@ -22,6 +22,7 @@ usage() {
     echo "  bot          Run Discord bot for clip review"
     echo "  postprocess  Burn captions + add music to approved clips"
     echo "  upload       Upload one clip to YouTube"
+    echo "  analytics    Collect YouTube performance data"
     echo "  cron         Install/update cron job for scheduled pipeline runs"
     echo "  status       Show database stats"
     echo "  videos       List all videos by stage"
@@ -166,6 +167,12 @@ cmd_upload() {
     docker compose run --rm scraper python -m src.main upload
 }
 
+cmd_analytics() {
+    echo -e "${GREEN}Collecting YouTube analytics...${NC}"
+    docker compose build --quiet
+    docker compose run --rm scraper python -m src.main analytics
+}
+
 cmd_cron() {
     PIPELINE_SCHEDULE="${2:-0 */6 * * *}"
     UPLOAD_SCHEDULE="${3:-0 14,17,21 * * *}"
@@ -205,6 +212,7 @@ case "${1:-}" in
     bot)         cmd_bot ;;
     postprocess) cmd_postprocess "$2" ;;
     upload)      cmd_upload ;;
+    analytics)   cmd_analytics ;;
     cron)        cmd_cron "$@" ;;
     build)       cmd_build ;;
     status)      cmd_status ;;
