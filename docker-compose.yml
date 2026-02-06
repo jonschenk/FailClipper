@@ -1,0 +1,22 @@
+services:
+  scraper:
+    build: .
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+      - ./music:/app/music:ro
+    environment:
+      - DATA_DIR=/data
+
+  bot:
+    build: .
+    command: python -m src.main bot
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+      - ./music:/app/music:ro
+    environment:
+      - DATA_DIR=/data
+    restart: unless-stopped
