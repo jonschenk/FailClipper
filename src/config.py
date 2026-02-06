@@ -15,6 +15,12 @@ DEFAULT_SUBREDDITS = [
     "nononono",
     "maybemaybemaybe",
     "ChildrenFallingOver",
+    "WinStupidPrizes",
+    "holdmybeer",
+    "holdmycosmo",
+    "IdiotsInCars",
+    "IdiotsNearlyDying",
+    "hadtohurt",
     # Animal fails
     "AnimalsBeingDerps",
     "WhatsWrongWithYourDog",
@@ -22,6 +28,14 @@ DEFAULT_SUBREDDITS = [
     "StartledCats",
     "AnimalsBeingJerks",
     "StoppedWorking",
+    "AnimalsBeingGeniuses",
+    "awwwtf",
+    # Funny/viral
+    "AbruptChaos",
+    "Unexpected",
+    "OneSecondBeforeDisast",
+    "PerfectlyCutScreens",
+    "BetterEveryLoop",
 ]
 
 TIME_PERIODS = ["week", "month", "year"]  # Removed "day" since we want 48hr+ posts
@@ -42,7 +56,7 @@ class Config:
     min_post_age_hours: int = int(os.getenv("MIN_POST_AGE_HOURS", "48"))
     min_duration: float = float(os.getenv("MIN_DURATION", "5.0"))
     max_duration: float = float(os.getenv("MAX_DURATION", "60.0"))
-    max_clips_per_run: int = int(os.getenv("MAX_CLIPS_PER_RUN", "10"))
+    max_clips_per_run: int = int(os.getenv("MAX_CLIPS_PER_RUN", "15"))
 
     # Paths
     data_dir: str = os.getenv("DATA_DIR", "./data")

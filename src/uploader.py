@@ -179,6 +179,28 @@ class YouTubeUploader:
             logger.error(error_msg)
             return UploadResult(success=False, error=error_msg)
 
+    def _clean_title(self, title: str) -> str:
+        """Clean Reddit title for YouTube."""
+        import re
+
+        # Remove common Reddit prefixes
+        prefixes = [
+            r"^(WCGW|WDGW|TIFU|TIL|ELI5|AITA|YSK|LPT|TIL)\s+",
+            r"^\[[\w\s]+\]\s*",  # [OC], [Video], etc.
+            r"^(x-?post|cross-?post)\s*(from\s*)?r/\w+\s*:?\s*",
+        ]
+        for p in prefixes:
+            title = re.sub(p, "", title, flags=re.IGNORECASE)
+
+        # Remove subreddit references
+        title = re.sub(r"\br/\w+\b", "", title)
+
+        # Truncate to 100 chars (YouTube limit)
+        if len(title) > 100:
+            title = title[:97] + "..."
+
+        return title.strip()
+
     def upload_next_clip(self) -> Optional[UploadResult]:
         """
         Upload the next clip in the queue.
@@ -199,10 +221,11 @@ class YouTubeUploader:
             self.database.mark_upload_failed(clip.id, error)
             return UploadResult(success=False, error=error)
 
-        # Build title from caption (or use original title)
-        title = clip.caption if clip.caption else clip.title
+        # Use Reddit title for YouTube title (proven engagement)
+        # Fall back to caption if no Reddit title
+        title = self._clean_title(clip.title) if clip.title else clip.caption
         if not title:
-            title = "Epic Fail Compilation #Shorts"
+            title = "Wait for it... #Shorts"
 
         # Build description with hashtags
         description = f"{clip.caption or ''}\n\n{DEFAULT_HASHTAGS}"
@@ -243,6 +266,12 @@ def run_upload_worker(config: Config):
 
     Returns the result for notification purposes.
     """
+    # Random delay (0-15 min) so uploads don't hit exactly on the hour
+    import time
+    delay = random.randint(0, 900)
+    logger.info(f"Waiting {delay}s before upload (randomized timing)")
+    time.sleep(delay)
+
     database = Database(config.database_path)
     uploader = YouTubeUploader(config, database)
 

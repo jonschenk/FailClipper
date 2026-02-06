@@ -167,8 +167,8 @@ cmd_upload() {
 }
 
 cmd_cron() {
-    PIPELINE_SCHEDULE="${2:-0 */8 * * *}"
-    UPLOAD_SCHEDULE="${3:-0 9,21 * * *}"
+    PIPELINE_SCHEDULE="${2:-0 */6 * * *}"
+    UPLOAD_SCHEDULE="${3:-0 14,17,21 * * *}"
 
     PIPELINE_CMD="cd $SCRIPT_DIR && ./run.sh pipeline >> ./data/pipeline.log 2>&1"
     UPLOAD_CMD="cd $SCRIPT_DIR && ./run.sh upload >> ./data/upload.log 2>&1"
@@ -188,7 +188,7 @@ cmd_cron() {
     echo "  Schedule: $PIPELINE_SCHEDULE"
     echo ""
     echo -e "${YELLOW}Upload (to YouTube):${NC}"
-    echo "  Schedule: $UPLOAD_SCHEDULE (default: 9am & 9pm)"
+    echo "  Schedule: $UPLOAD_SCHEDULE (default: 2pm, 5pm, 9pm)"
     echo ""
     echo "  To customize: ./run.sh cron \"0 */6 * * *\" \"0 10,22 * * *\""
     echo "  To remove: crontab -e and delete the fail-clipper lines"
